@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: int_subscription_periods
+    description: Plan periods per customer derived from subscription events. valid_to is exclusive.
+    columns:
+      - name: period_id
+        data_tests: [unique, not_null]
+
+  - name: int_customer_months
+    description: Customer x month grid with the plan in force at month end.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [customer_id, month_start]
