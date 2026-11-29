@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pipeline:
+    name: Iceberg + dbt end to end
+    runs-on: ubuntu-latest
+    env:
+      LAKEHOUSE_HOME: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check lakehouse tests airflow && ruff format --check lakehouse tests airflow
+      - name: Python tests
+        run: pytest -q tests/test_pipeline.py
+      - name: Backfill raw Iceberg tables (Jan-May)
+        run: mkdir -p build && python -m lakehouse.cli ingest --start 2025-01-01 --end 2025-05-31 --run-id ci
+      - name: dbt build (models, data tests, unit tests)
+        run: dbt build --project-dir dbt --profiles-dir dbt
+      - name: Publish marts to Iceberg
+        run: python -m lakehouse.cli publish --run-id ci
+      - name: Incremental day with late data
+        run: |
+          python -m lakehouse.cli ingest --start 2025-06-01 --run-id ci-incremental
+          dbt build --project-dir dbt --profiles-dir dbt
+          python -m lakehouse.cli publish --run-id ci-incremental
+
+  dag:
+    name: Airflow DAG integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-airflow.txt
+      - run: pytest -q tests/test_dag_integrity.py
