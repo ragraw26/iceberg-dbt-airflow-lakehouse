@@ -1,0 +1,16 @@
+lakehouse:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      # DuckDB is the compute engine; Iceberg is the storage layer. Raw tables are
+      # read straight from the Iceberg catalog through dbt-duckdb's iceberg plugin.
+      path: "{{ env_var('LAKEHOUSE_HOME', '..') }}/build/lakehouse.duckdb"
+      threads: 4
+      plugins:
+        - module: iceberg
+          config:
+            catalog: lakehouse
+            type: "{{ env_var('LAKEHOUSE_CATALOG_TYPE', 'sql') }}"
+            uri: "{{ env_var('LAKEHOUSE_CATALOG_URI', 'sqlite:///' ~ env_var('LAKEHOUSE_HOME', '..') ~ '/warehouse/catalog.db') }}"
+            warehouse: "{{ env_var('LAKEHOUSE_CATALOG_WAREHOUSE', 'file://' ~ env_var('LAKEHOUSE_HOME', '..') ~ '/warehouse') }}"

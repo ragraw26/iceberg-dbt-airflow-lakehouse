@@ -1,0 +1,42 @@
+name: lakehouse
+version: "1.0.0"
+config-version: 2
+profile: lakehouse
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target", "logs"]
+
+# Sources load from Iceberg in parallel threads; create their schema once up front
+# so concurrent loads never race to create it.
+on-run-start:
+  - "create schema if not exists raw"
+
+vars:
+  # Late-arriving events can land up to this many days after they happened.
+  late_arrival_days: 3
+
+models:
+  lakehouse:
+    +persist_docs: {relation: true, columns: true}
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  lakehouse:
+    +schema: reference
+
+data_tests:
+  lakehouse:
+    +severity: error
+    +store_failures: true
+    +schema: audit
