@@ -1,0 +1,5 @@
+plan_id,plan_name,monthly_price_usd,has_ads,max_streams
+ads,Standard with ads,6.99,true,2
+basic,Basic,9.99,false,1
+standard,Standard,15.49,false,2
+premium,Premium,22.99,false,4
