@@ -1,0 +1,33 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Raw zone. Iceberg tables partitioned by _ingest_date, loaded idempotently by
+      lakehouse.ingest. dbt-duckdb reads them through the Iceberg catalog.
+    schema: raw
+    meta:
+      plugin: iceberg
+    tables:
+      - name: customers
+        description: CDC log of customer profiles. One full row per change.
+        columns:
+          - name: customer_id
+            data_tests: [not_null]
+      - name: subscription_events
+        description: Subscription lifecycle events (start, upgrade, downgrade, cancel, reactivate).
+        columns:
+          - name: event_id
+            data_tests: [not_null, unique]
+      - name: payments
+        description: Monthly billing attempts.
+        columns:
+          - name: payment_id
+            data_tests: [not_null, unique]
+      - name: viewing_events
+        description: >
+          Playback events. Arrives late (up to 2 days) and is occasionally re-sent,
+          so event_id is NOT unique here. Deduplicated in staging.
+        columns:
+          - name: event_id
+            data_tests: [not_null]

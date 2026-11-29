@@ -1,0 +1,53 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: Cleaned customer CDC log, one row per customer version.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [customer_id, updated_at]
+    columns:
+      - name: customer_id
+        data_tests: [not_null]
+      - name: country_code
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [US, CA, GB, IN, DE, BR, AU]
+
+  - name: stg_subscription_events
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [start, upgrade, downgrade, cancel, reactivate]
+      - name: plan_id
+        description: Null only for cancel events.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('plans')
+                field: plan_id
+
+  - name: stg_payments
+    columns:
+      - name: payment_id
+        data_tests: [unique, not_null]
+      - name: payment_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [succeeded, failed]
+
+  - name: stg_viewing_events
+    description: Deduplicated playback events (first delivery wins).
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: watch_seconds
+        data_tests:
+          - positive_value
