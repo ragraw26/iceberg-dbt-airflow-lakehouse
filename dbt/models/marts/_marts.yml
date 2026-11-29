@@ -1,0 +1,100 @@
+version: 2
+
+models:
+  - name: fct_mrr_monthly
+    description: >
+      Monthly recurring revenue per customer, with the movement that explains each
+      month-over-month change. Published to the Iceberg table analytics.fct_mrr_monthly.
+    meta: {owner: analytics-engineering, publish: true}
+    columns:
+      - name: customer_month_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: mrr_usd
+        data_tests: [not_null]
+      - name: movement
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [new, expansion, contraction, churn, reactivation, retained]
+
+  - name: fct_viewing_daily
+    description: Daily engagement per customer. Incremental, rebuilds dates touched by late data.
+    meta: {owner: analytics-engineering, publish: true}
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [event_date, customer_id]
+    columns:
+      - name: plays
+        data_tests: [positive_value]
+
+  - name: dim_customers
+    description: Type 2 customer dimension built from the CDC log.
+    meta: {owner: analytics-engineering, publish: true}
+    columns:
+      - name: customer_sk
+        data_tests: [unique, not_null]
+
+  - name: agg_cohort_retention
+    description: Retention by monthly signup cohort.
+    meta: {owner: analytics-engineering, publish: true}
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [cohort_month, months_since_start]
+
+unit_tests:
+  - name: mrr_movements_are_classified_correctly
+    description: >
+      One customer's life: signs up on basic, upgrades, downgrades, churns, comes
+      back. Every movement type should be labelled correctly.
+    model: fct_mrr_monthly
+    given:
+      - input: ref('int_customer_months')
+        rows:
+          - {customer_id: c1, month_start: 2025-01-01, plan_id: basic,    mrr_usd: 9.99}
+          - {customer_id: c1, month_start: 2025-02-01, plan_id: basic,    mrr_usd: 9.99}
+          - {customer_id: c1, month_start: 2025-03-01, plan_id: premium,  mrr_usd: 22.99}
+          - {customer_id: c1, month_start: 2025-04-01, plan_id: standard, mrr_usd: 15.49}
+          - {customer_id: c1, month_start: 2025-05-01, plan_id: null,     mrr_usd: 0}
+          - {customer_id: c1, month_start: 2025-06-01, plan_id: null,     mrr_usd: 0}
+          - {customer_id: c1, month_start: 2025-07-01, plan_id: basic,    mrr_usd: 9.99}
+    expect:
+      rows:
+        - {month_start: 2025-01-01, movement: new}
+        - {month_start: 2025-02-01, movement: retained}
+        - {month_start: 2025-03-01, movement: expansion}
+        - {month_start: 2025-04-01, movement: contraction}
+        - {month_start: 2025-05-01, movement: churn}
+        - {month_start: 2025-07-01, movement: reactivation}
+
+  - name: viewing_daily_rebuilds_dates_touched_by_late_events
+    description: >
+      Jan 1 is already built from data ingested Jan 1. An event for Jan 1 then
+      arrives late on Jan 3. The incremental run must rebuild Jan 1 with it.
+    model: fct_viewing_daily
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+          select
+              date '2025-01-01' as event_date, 'c1' as customer_id, 1 as plays,
+              1 as distinct_titles, 10.0 as watch_minutes, 1 as devices_used,
+              date '2025-01-01' as _max_ingest_date
+      - input: ref('stg_viewing_events')
+        rows:
+          - {event_id: e1, customer_id: c1, title_id: t1, device: tv,     event_date: 2025-01-01, watch_seconds: 600, _ingest_date: 2025-01-01}
+          - {event_id: e2, customer_id: c1, title_id: t2, device: mobile, event_date: 2025-01-01, watch_seconds: 300, _ingest_date: 2025-01-03}
+    expect:
+      rows:
+        - {event_date: 2025-01-01, customer_id: c1, plays: 2, distinct_titles: 2, watch_minutes: 15.0, _max_ingest_date: 2025-01-03}
