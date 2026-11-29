@@ -1,0 +1,16 @@
+[project]
+name = "iceberg-dbt-airflow-lakehouse"
+version = "1.0.0"
+description = "A small, fully runnable lakehouse: Apache Iceberg tables, dbt models and tests, Airflow orchestration."
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
